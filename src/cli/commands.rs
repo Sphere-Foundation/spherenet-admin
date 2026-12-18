@@ -115,9 +115,14 @@ pub enum Commands {
         /// Account pubkey to receive the airdrop
         #[arg(long, value_name = "PUBKEY")]
         pubkey: String,
-        /// Amount in SPHR to airdrop
-        #[arg(long, default_value = "1.0", value_name = "SPHR")]
-        amount: f64,
+        /// Amount in SPHR to airdrop (up to 9 decimal places)
+        #[arg(
+            long,
+            default_value = "1",
+            value_parser = crate::utils::amount::parse_sphr,
+            value_name = "SPHR"
+        )]
+        amount: u64,
     },
     /// Transfer SPHR from one account to another
     Transfer {
@@ -132,9 +137,15 @@ pub enum Commands {
         /// (mutually exclusive with --to)
         #[arg(long, conflicts_with = "to", value_name = "MULTISIG_CREATE_KEY")]
         to_multisig: Option<String>,
-        /// Amount in SPHR to transfer (mutually exclusive with --all)
-        #[arg(long, conflicts_with = "all", required_unless_present = "all", value_name = "SPHR")]
-        amount: Option<f64>,
+        /// Amount in SPHR to transfer, up to 9 decimal places (mutually exclusive with --all)
+        #[arg(
+            long,
+            conflicts_with = "all",
+            required_unless_present = "all",
+            value_parser = crate::utils::amount::parse_sphr,
+            value_name = "SPHR"
+        )]
+        amount: Option<u64>,
         /// Drain the source: transfer the full balance (minus the fee for a
         /// single-sig source; a multisig vault pays no fee, so the whole balance)
         #[arg(long, conflicts_with = "amount")]
@@ -1166,9 +1177,14 @@ pub enum VoteAction {
         /// Destination pubkey that receives the withdrawn SPHR
         #[arg(long, value_name = "DESTINATION_PUBKEY")]
         destination: String,
-        /// Amount of SPHR to withdraw (mutually exclusive with --all)
-        #[arg(long, conflicts_with = "all", value_name = "SPHR")]
-        amount: Option<f64>,
+        /// Amount of SPHR to withdraw, up to 9 decimal places (mutually exclusive with --all)
+        #[arg(
+            long,
+            conflicts_with = "all",
+            value_parser = crate::utils::amount::parse_sphr,
+            value_name = "SPHR"
+        )]
+        amount: Option<u64>,
         /// Withdraw the entire balance and close the account
         #[arg(long)]
         all: bool,
@@ -1194,9 +1210,9 @@ pub enum StakeAction {
         /// Path to the new stake account keypair (signs its own creation)
         #[arg(long, value_name = "STAKE_ACCOUNT_KEYPAIR")]
         stake_account: String,
-        /// Amount of SPHR to deposit (total; delegatable = amount − rent reserve)
-        #[arg(long, value_name = "SPHR")]
-        amount: f64,
+        /// Amount of SPHR to deposit, up to 9 decimal places (total; delegatable = amount − rent reserve)
+        #[arg(long, value_parser = crate::utils::amount::parse_sphr, value_name = "SPHR")]
+        amount: u64,
         /// Pubkey set as the stake authority (staker)
         #[arg(long, value_name = "STAKE_AUTHORITY_PUBKEY")]
         stake_authority: String,
@@ -1256,9 +1272,14 @@ pub enum StakeAction {
         /// Destination pubkey that receives the withdrawn SPHR
         #[arg(long, value_name = "DESTINATION_PUBKEY")]
         destination: String,
-        /// Amount of SPHR to withdraw (mutually exclusive with --all)
-        #[arg(long, conflicts_with = "all", value_name = "SPHR")]
-        amount: Option<f64>,
+        /// Amount of SPHR to withdraw, up to 9 decimal places (mutually exclusive with --all)
+        #[arg(
+            long,
+            conflicts_with = "all",
+            value_parser = crate::utils::amount::parse_sphr,
+            value_name = "SPHR"
+        )]
+        amount: Option<u64>,
         /// Withdraw the entire balance and close the account
         #[arg(long)]
         all: bool,

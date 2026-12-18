@@ -3,6 +3,7 @@
 use crate::authority::Authority;
 use crate::cli::output::{emit, progress, subfield, OutputMode, Render};
 use crate::squads;
+use crate::utils::amount::format_sphr;
 use solana_client::rpc_client::RpcClient;
 use solana_commitment_config::CommitmentConfig;
 use solana_sdk::{
@@ -35,17 +36,17 @@ impl Render for AirdropResult {
 
 /// Request an airdrop and verify it actually landed. Shared by the `airdrop`
 /// command and the HTTP API — no printing (beyond progress), returns the result.
+/// `lamports` comes from [`crate::utils::amount::parse_sphr`].
 pub fn request_airdrop(
     rpc_url: &str,
     pubkey_str: String,
-    amount: f64,
+    lamports: u64,
 ) -> eyre::Result<AirdropResult> {
     let rpc_client =
         RpcClient::new_with_commitment(rpc_url.to_string(), CommitmentConfig::confirmed());
 
     let pubkey = Pubkey::from_str(&pubkey_str)
         .map_err(|e| eyre::eyre!("Failed to parse pubkey {}: {}", pubkey_str, e))?;
-    let lamports = (amount * LAMPORTS_PER_SOL as f64) as u64;
 
     // Capture the balance up front so we can verify the airdrop actually landed
     // — a signature alone doesn't prove funding (the faucet may be empty, the
@@ -54,7 +55,8 @@ pub fn request_airdrop(
 
     progress(format!(
         "Requesting airdrop of {} SPHR to {}...",
-        amount, pubkey
+        format_sphr(lamports),
+        pubkey
     ));
     // Pass a FRESH blockhash. The RPC node's faucet signs the funding transfer
     // with whatever blockhash we hand it; the blockhash-less `request_airdrop`
@@ -94,7 +96,7 @@ pub fn request_airdrop(
 
     Ok(AirdropResult {
         pubkey: pubkey.to_string(),
-        amount_sphr: amount,
+        amount_sphr: lamports as f64 / LAMPORTS_PER_SOL as f64,
         signature: signature.to_string(),
         new_balance_sphr: after as f64 / LAMPORTS_PER_SOL as f64,
     })
@@ -104,10 +106,10 @@ pub fn request_airdrop(
 pub fn airdrop(
     rpc_url: &str,
     pubkey_str: String,
-    amount: f64,
+    lamports: u64,
     mode: OutputMode,
 ) -> eyre::Result<()> {
-    emit(&request_airdrop(rpc_url, pubkey_str, amount)?, mode)
+    emit(&request_airdrop(rpc_url, pubkey_str, lamports)?, mode)
 }
 
 /// Transfer SPHR to a raw address (`to`) or to a multisig's vault (`to_multisig`,
@@ -118,7 +120,7 @@ pub fn transfer(
     from: Authority,
     to: Option<String>,
     to_multisig: Option<String>,
-    amount: Option<f64>,
+    amount: Option<u64>,
     all: bool,
     mode: OutputMode,
 ) -> eyre::Result<()> {
@@ -134,14 +136,14 @@ pub fn transfer(
     // a multisig.
     let from_pubkey = from.instruction_authority_pubkey()?;
 
-    // Resolve the amount: an explicit SPHR value, or --all to drain the source.
+    // Resolve the amount: an explicit --amount (already exact lamports), or
+    // --all to drain the source.
     let lamports = if all {
         drain_lamports(&rpc_client, &from, &destination)?
     } else {
-        let sphr = amount.expect("clap requires --amount unless --all is set");
-        (sphr * LAMPORTS_PER_SOL as f64) as u64
+        amount.expect("clap requires --amount unless --all is set")
     };
-    let amount_sphr = lamports as f64 / LAMPORTS_PER_SOL as f64;
+    let amount_sphr = format_sphr(lamports);
 
     progress(format!("Transferring {} SPHR to {}", amount_sphr, destination));
 

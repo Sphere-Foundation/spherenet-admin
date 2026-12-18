@@ -194,7 +194,8 @@ async fn stake_account(
 
 #[derive(serde::Deserialize)]
 struct AirdropParams {
-    amount: Option<f64>,
+    /// SPHR as a decimal string (`?amount=2.5`), parsed exactly; default 1.
+    amount: Option<String>,
 }
 
 /// Keyless faucet request (testnet) — state-changing, so POST. No signing:
@@ -208,10 +209,16 @@ async fn airdrop(
 ) -> impl Responder {
     let rpc_url = state.rpc_url.clone();
     let pubkey = pubkey.into_inner();
-    let amount = params.amount.unwrap_or(1.0);
+    let lamports = match params.amount.as_deref() {
+        None => solana_sdk::native_token::LAMPORTS_PER_SOL,
+        Some(s) => match crate::utils::amount::parse_sphr(s) {
+            Ok(lamports) => lamports,
+            Err(e) => return HttpResponse::BadRequest().body(e),
+        },
+    };
     respond(
         &req,
-        web::block(move || crate::utils::run::request_airdrop(&rpc_url, pubkey, amount)).await,
+        web::block(move || crate::utils::run::request_airdrop(&rpc_url, pubkey, lamports)).await,
     )
 }
 

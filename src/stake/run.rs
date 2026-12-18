@@ -46,7 +46,7 @@ impl Render for StakeAccountCreatedView {
 /// Create and initialize a stake account (does not delegate).
 ///
 /// * `stake_account_path` - keypair of the new stake account; signs its own creation.
-/// * `amount`             - SPHR deposited (total; delegatable = amount − rent reserve).
+/// * `lamports`           - amount deposited (total; delegatable = amount − rent reserve).
 /// * `stake_authority`    - pubkey set as the staker (signs `delegate`/`deactivate` later).
 /// * `withdraw_authority` - pubkey set as the withdrawer (signs withdrawals later).
 /// * `from_path`          - keypair that funds the deposited SPHR.
@@ -55,7 +55,7 @@ impl Render for StakeAccountCreatedView {
 pub fn create(
     rpc_url: &str,
     stake_account_path: String,
-    amount: f64,
+    lamports: u64,
     stake_authority: String,
     withdraw_authority: String,
     from_path: String,
@@ -87,16 +87,14 @@ pub fn create(
         )
     })?;
 
-    let lamports = (amount * LAMPORTS_PER_SOL as f64) as u64;
-
     // The deposit must at least cover the rent-exempt reserve, or on-chain
     // creation fails. Surface that early with a clear amount.
     let rent = rpc_client.get_minimum_balance_for_rent_exemption(StakeStateV2::size_of())?;
     if lamports < rent {
         return Err(eyre::eyre!(
-            "--amount {} SPHR is below the rent-exempt minimum of {:.9} SPHR for a stake account",
-            amount,
-            rent as f64 / LAMPORTS_PER_SOL as f64
+            "--amount {} SPHR is below the rent-exempt minimum of {} SPHR for a stake account",
+            crate::utils::amount::format_sphr(lamports),
+            crate::utils::amount::format_sphr(rent)
         ));
     }
     let delegatable = lamports.saturating_sub(rent);
@@ -548,7 +546,7 @@ fn preflight_delisted(
 ///
 /// * `stake_account` - pubkey of the stake account.
 /// * `destination`   - pubkey that receives the lamports.
-/// * `amount`        - SPHR to withdraw; ignored when `all` is set.
+/// * `amount`        - lamports to withdraw; ignored when `all` is set.
 /// * `all`           - withdraw the entire balance (closes the account).
 /// * `withdraw_authority_path` - keypair of the withdraw authority; signs.
 /// * `payer_path`    - keypair that pays transaction fees.
@@ -557,7 +555,7 @@ pub fn withdraw(
     rpc_url: &str,
     stake_account: String,
     destination: String,
-    amount: Option<f64>,
+    amount: Option<u64>,
     all: bool,
     withdraw_authority_path: String,
     payer_path: String,
@@ -586,7 +584,7 @@ pub fn withdraw(
     let lamports = if all {
         balance
     } else {
-        (amount.unwrap() * LAMPORTS_PER_SOL as f64) as u64
+        amount.expect("checked above: --amount or --all is set")
     };
     if lamports == 0 {
         return Err(eyre::eyre!("Nothing to withdraw (amount resolves to 0)"));
