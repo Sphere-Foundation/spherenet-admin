@@ -295,7 +295,7 @@ pub fn create(
 ///
 /// * `vote_account` - pubkey of the vote account.
 /// * `destination`  - pubkey that receives the lamports.
-/// * `amount`       - SPHR to withdraw; ignored when `all` is set.
+/// * `amount`       - lamports to withdraw; ignored when `all` is set.
 /// * `all`          - withdraw the entire balance (closes the account).
 /// * `withdraw_authority_path` - keypair of the authorized withdrawer; signs.
 /// * `payer_path`   - keypair that pays transaction fees.
@@ -304,7 +304,7 @@ pub fn withdraw(
     rpc_url: &str,
     vote_account: String,
     destination: String,
-    amount: Option<f64>,
+    amount: Option<u64>,
     all: bool,
     withdraw_authority_path: String,
     payer_path: String,
@@ -347,7 +347,7 @@ pub fn withdraw(
     let lamports = if all {
         balance
     } else {
-        (amount.unwrap() * LAMPORTS_PER_SOL as f64) as u64
+        amount.expect("checked above: --amount or --all is set")
     };
     if lamports == 0 {
         return Err(eyre::eyre!("Nothing to withdraw (amount resolves to 0)"));
