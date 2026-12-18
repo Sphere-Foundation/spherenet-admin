@@ -123,8 +123,28 @@ mod tests {
     #[test]
     fn rejects_non_decimals() {
         for s in [
-            "-1", "+1", "-0.5", "NaN", "nan", "inf", "-inf", "1e9", "1E-3", "", ".", "..", "1.+5",
-            "1.-5", "1.2.3", "1.aaaaaaaa€", " 1", "1 ", "1,000", "1_000", "0x10", "١",
+            "-1",
+            "+1",
+            "-0.5",
+            "NaN",
+            "nan",
+            "inf",
+            "-inf",
+            "1e9",
+            "1E-3",
+            "",
+            ".",
+            "..",
+            "1.+5",
+            "1.-5",
+            "1.2.3",
+            "1.aaaaaaaa€",
+            " 1",
+            "1 ",
+            "1,000",
+            "1_000",
+            "0x10",
+            "١",
         ] {
             let err = parse_sphr(s).unwrap_err();
             assert!(err.contains("is not a SPHR amount"), "{s:?}: {err}");
