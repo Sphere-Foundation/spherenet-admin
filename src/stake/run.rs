@@ -92,9 +92,9 @@ pub fn create(
     let rent = rpc_client.get_minimum_balance_for_rent_exemption(StakeStateV2::size_of())?;
     if lamports < rent {
         return Err(eyre::eyre!(
-            "--amount {} SPHR is below the rent-exempt minimum of {:.9} SPHR for a stake account",
+            "--amount {} SPHR is below the rent-exempt minimum of {} SPHR for a stake account",
             crate::utils::amount::format_sphr(lamports),
-            rent as f64 / LAMPORTS_PER_SOL as f64
+            crate::utils::amount::format_sphr(rent)
         ));
     }
     let delegatable = lamports.saturating_sub(rent);

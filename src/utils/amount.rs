@@ -5,7 +5,7 @@
 //! `f64` silently loses lamports: `2.01 * 1e9` is `2009999999.9999998`, which
 //! truncates to 2_009_999_999, and `-1` or `NaN` cast to `u64` become 0.
 
-use solana_sdk::native_token::LAMPORTS_PER_SOL;
+use solana_sdk::native_token::{sol_str_to_lamports, LAMPORTS_PER_SOL};
 
 /// Decimal places in one SPHR (1 lamport = 10^-9 SPHR).
 const SPHR_DECIMALS: usize = 9;
@@ -13,22 +13,21 @@ const SPHR_DECIMALS: usize = 9;
 /// Parse a positive SPHR amount (`"1"`, `"2.01"`, `"0.000000001"`) into
 /// lamports, exactly.
 ///
-/// Accepts plain decimals only: one or more digits, optionally followed by
-/// `.` and 1–9 digits. Rejects signs, exponents, `NaN`/`inf`, sub-lamport
-/// precision, zero, and amounts above `u64::MAX` lamports. Usable directly as
-/// a clap `value_parser`.
+/// Accepts plain decimals only: ASCII digits with at most one `.` and at most
+/// 9 digits after it (`"5"`, `"5."`, `".5"`, `"5.5"`). Rejects signs,
+/// exponents, `NaN`/`inf`, sub-lamport precision, zero, and amounts above
+/// `u64::MAX` lamports. Usable directly as a clap `value_parser`.
 pub fn parse_sphr(s: &str) -> Result<u64, String> {
-    let (whole, frac) = match s.split_once('.') {
-        Some((w, f)) => (w, Some(f)),
-        None => (s, None),
-    };
-    let is_digits = |p: &str| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit());
-    if !is_digits(whole) || frac.is_some_and(|f| !is_digits(f)) {
+    let (whole, frac) = s.split_once('.').unwrap_or((s, ""));
+    let is_digits = |p: &str| p.bytes().all(|b| b.is_ascii_digit());
+    // `sol_str_to_lamports` below is lenient (it takes "", "+1" and "1.+5",
+    // truncates extra decimals, and can panic on multibyte input), so the
+    // whole syntax is checked here first.
+    if (whole.is_empty() && frac.is_empty()) || !is_digits(whole) || !is_digits(frac) {
         return Err(format!(
             "'{s}' is not a SPHR amount (expected a positive decimal like 1 or 2.5)"
         ));
     }
-    let frac = frac.unwrap_or("");
     if frac.len() > SPHR_DECIMALS {
         return Err(format!(
             "'{s}' has more than {SPHR_DECIMALS} decimal places (1 lamport = 0.000000001 SPHR)"
@@ -41,20 +40,8 @@ pub fn parse_sphr(s: &str) -> Result<u64, String> {
             format_sphr(u64::MAX)
         )
     };
-    // Digit strings longer than u64::MAX's 20 digits overflow `parse` too.
-    let whole: u64 = whole.parse().map_err(|_| overflow())?;
-    // Right-pad the fraction to 9 digits: "01" -> "010000000" lamports.
-    let frac: u64 = if frac.is_empty() {
-        0
-    } else {
-        format!("{frac:0<SPHR_DECIMALS$}")
-            .parse()
-            .expect("at most 9 ASCII digits")
-    };
-    let lamports = whole
-        .checked_mul(LAMPORTS_PER_SOL)
-        .and_then(|l| l.checked_add(frac))
-        .ok_or_else(overflow)?;
+    // The syntax is valid, so `None` here can only mean overflow.
+    let lamports = sol_str_to_lamports(s).ok_or_else(overflow)?;
 
     if lamports == 0 {
         return Err(format!("'{s}' is zero; the amount must be greater than 0"));
@@ -86,6 +73,8 @@ mod tests {
         assert_eq!(parse_sphr("1.5"), Ok(1_500_000_000));
         assert_eq!(parse_sphr("007.250"), Ok(7_250_000_000));
         assert_eq!(parse_sphr("1.0"), Ok(1_000_000_000));
+        assert_eq!(parse_sphr(".5"), Ok(500_000_000));
+        assert_eq!(parse_sphr("5."), Ok(5_000_000_000));
     }
 
     #[test]
@@ -125,7 +114,7 @@ mod tests {
 
     #[test]
     fn rejects_zero() {
-        for s in ["0", "0.0", "0.000000000"] {
+        for s in ["0", "0.0", "0.000000000", ".0", "0."] {
             let err = parse_sphr(s).unwrap_err();
             assert!(err.contains("greater than 0"), "{s}: {err}");
         }
@@ -134,8 +123,8 @@ mod tests {
     #[test]
     fn rejects_non_decimals() {
         for s in [
-            "-1", "+1", "-0.5", "NaN", "nan", "inf", "-inf", "1e9", "1E-3", "", ".", ".5", "5.",
-            "1.2.3", " 1", "1 ", "1,000", "1_000", "0x10", "١",
+            "-1", "+1", "-0.5", "NaN", "nan", "inf", "-inf", "1e9", "1E-3", "", ".", "..", "1.+5",
+            "1.-5", "1.2.3", "1.aaaaaaaa€", " 1", "1 ", "1,000", "1_000", "0x10", "١",
         ] {
             let err = parse_sphr(s).unwrap_err();
             assert!(err.contains("is not a SPHR amount"), "{s:?}: {err}");
